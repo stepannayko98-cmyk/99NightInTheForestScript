@@ -1,616 +1,620 @@
--- ====================================================================================
--- ПРОИЗВОДСТВЕННЫЙ СКРИПТ ДЛЯ ИГРЫ "99 NIGHTS IN THE FOREST" (ROBLOX)
--- ОПТИМИЗИРОВАНО ДЛЯ DELTA EXECUTOR (ANDROID) И СЕНСОРНОГО УПРАВЛЕНИЯ
--- СБОРКА: ФИНАЛЬНАЯ РЕЛИЗНАЯ ВЕРСИЯ
--- ====================================================================================
+-- =============================================
+-- 99 NIGHTS IN THE FOREST — DELTA EXECUTOR v3.0
+-- FULLY OPTIMIZED FOR ANDROID TOUCH
+-- =============================================
 
--- Защита от повторного запуска скрипта
-if getgenv().NightsInForestScriptLoaded then
-    return
-else
-    getgenv().NightsInForestScriptLoaded = true
-end
+-- 1. SYSTEM INITIALIZATION
+getgenv().CFG = getgenv().CFG or {}
+local C = getgenv().CFG
+C.god = C.god or false
+C.fly = C.fly or false
+C.noclip = C.noclip or false
+C.fog = C.fog or false
+C.nv = C.nv or false
+C.esp = C.esp or false
+C.spd = 50
 
--- Сервисы Roblox API
-local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
-local Lighting = game:GetService("Lighting")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
+-- 2. SERVICES
+local P = game:GetService("Players")
+local W = game:GetService("Workspace")
+local L = game:GetService("Lighting")
+local U = game:GetService("UserInputService")
+local R = game:GetService("RunService")
+local D = game:GetService("Debris")
+local G = game:GetService("CoreGui")
+local VU = game:GetService("VirtualUser")
 
-local LocalPlayer = Players.LocalPlayer
+local LP = P.LocalPlayer
+local CH = LP.Character or LP.CharacterAdded:Wait()
+local H = CH:WaitForChild("Humanoid")
+local RP = CH:WaitForChild("HumanoidRootPart")
 
--- Инициализация глобальных флагов состояний
-getgenv().GodMode = false
-getgenv().FlyMode = false
-getgenv().NoclipMode = false
-getgenv().EspMode = false
-
--- Базовые конфигурации для функций
-local resourceKeywords = {
-    "log", "wood", "stone", "berry", "meat", "ore", "bone", "crystal", "flint", "coal", 
-    "iron", "gold", "stick", "leaf", "plant", "seed", "apple", "mushroom", "herb", "fiber", 
-    "cloth", "hide", "leather", "feather", "clay", "sand", "copper", "tin", "bronze", "steel", 
-    "silver", "diamond", "ruby", "emerald", "sapphire", "amethyst", "topaz", "sulfur", "gunpowder", 
-    "essence", "relic", "artifact", "scrap", "plank", "twig", "material", "resource"
+-- 3. ITEM KEYWORDS (EXTENDED LIST)
+local KW = {
+    "log","wood","stone","rock","ore","iron","gold","copper",
+    "berry","meat","hide","leather","cloth","fiber","plant",
+    "herb","mushroom","stick","branch","twig","feather","bone",
+    "skull","tooth","seed","nut","acorn","apple","pear","plum",
+    "cherry","fish","salmon","trout","pike","crystal","gem",
+    "diamond","coal","sulfur","resin","sap","honey","wax",
+    "scrap","metal","bronze","silver","platinum","ruby","sapphire"
 }
 
-local mobKeywords = {
-    "npc", "mob", "enemy", "monster", "zombie", "skeleton", "boss", "creature", 
-    "witch", "wolf", "bear", "giant", "spider", "snake", "beast", "demon"
-}
+local IGN = {"HumanoidRootPart","Head","Torso","LeftArm","RightArm","LeftLeg","RightLeg"}
 
-local bonfireKeywords = {
-    "bonfire", "campfire", "fire", "flame", "hearth"
-}
+-- 4. CORE FUNCTIONS
 
--- ====================================================================================
--- ИНТЕРФЕЙС ПОЛЬЗОВАТЕЛЯ (MOBILE-ADAPTED UI)
--- ====================================================================================
-
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "DeltaForestMenu"
-ScreenGui.ResetOnSpawn = false
--- Использование CoreGui для защиты от очистки при перезагрузке интерфейса игры
-pcall(function()
-    ScreenGui.Parent = CoreGui
-end)
-if not ScreenGui.Parent then
-    ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-end
-
--- Система всплывающих уведомлений (Тосты)
-local function showNotification(text, success)
-    local toast = Instance.new("Frame")
-    local uiCorner = Instance.new("UICorner")
-    local textLabel = Instance.new("TextLabel")
-    
-    toast.Name = "Toast"
-    toast.Size = UDim2.new(0, 220, 0, 45)
-    toast.Position = UDim2.new(0.5, -110, 0.1, 0)
-    toast.BackgroundColor3 = success and Color3.fromRGB(0, 200, 150) or Color3.fromRGB(220, 50, 50)
-    toast.BackgroundTransparency = 0.1
-    toast.ZIndex = 10
-    
-    uiCorner.CornerRadius = UDim.new(0, 8)
-    uiCorner.Parent = toast
-    
-    textLabel.Size = UDim2.new(1, 0, 1, 0)
-    textLabel.BackgroundTransparency = 1
-    textLabel.Text = text
-    textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-    textLabel.TextScaled = true
-    textLabel.Font = Enum.Font.GothamBold
-    textLabel.Parent = toast
-    
-    toast.Parent = ScreenGui
-    task.wait(1.5)
-    toast:Destroy()
-end
-
--- Главное Окно Меню
-local MainFrame = Instance.new("Frame")
-local MainCorner = Instance.new("UICorner")
-local Sidebar = Instance.new("Frame")
-local SidebarLayout = Instance.new("UIListLayout")
-local ContentContainer = Instance.new("Frame")
-
-MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 550, 0, 340)
-MainFrame.Position = UDim2.new(0.5, -275, 0.5, -170)
-MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-MainFrame.BackgroundTransparency = 0.15
-MainFrame.Active = true
-MainFrame.Draggable = true -- Нативная поддержка Delta Executor для мобильных тач-событий
-MainFrame.Parent = ScreenGui
-
-MainCorner.CornerRadius = UDim.new(0, 12)
-MainCorner.Parent = MainFrame
-
--- Кастомный скрипт перетаскивания (для стабильности на старых версиях Android)
-local function makeDraggable(frame)
-    local dragToggle = nil
-    local dragStart = nil
-    local startPos = nil
-    
-    frame.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragToggle = true
-            dragStart = input.Position
-            startPos = frame.Position
+-- Get all items on map
+local function GetAllItems()
+    local t = {}
+    for _, o in ipairs(W:GetDescendants()) do
+        if (o:IsA("BasePart") or o:IsA("Model")) and o ~= CH then
+            local n = string.lower(o.Name or "")
+            local pn = string.lower(o.Parent and o.Parent.Name or "")
             
-            input.Changed:Connect(function()
-                if input.UserInputState == Enum.UserInputState.End then
-                    dragToggle = false
+            -- Skip ignored parts
+            local skip = false
+            for _, ig in ipairs(IGN) do
+                if o.Name == ig or (o.Parent and o.Parent.Name == ig) then skip = true; break end
+            end
+            if skip then goto continue end
+            
+            -- Check keywords
+            local isItem = false
+            for _, kw in ipairs(KW) do
+                if string.find(n, kw) or string.find(pn, kw) then isItem = true; break end
+            end
+            
+            -- Check Tool or Folder
+            if not isItem and o:IsA("Tool") then isItem = true end
+            if not isItem and o:IsA("Folder") then
+                for _, ch in ipairs(o:GetChildren()) do
+                    local cn = string.lower(ch.Name or "")
+                    for _, kw in ipairs(KW) do
+                        if string.find(cn, kw) then isItem = true; break end
+                    end
+                    if isItem then break end
                 end
-            end)
+            end
+            
+            if isItem then
+                local tp = o
+                if o:IsA("Model") then
+                    tp = o.PrimaryPart or o:FindFirstChild("HumanoidRootPart") or o:FindFirstChildWhichIsA("BasePart")
+                end
+                if tp and tp:IsA("BasePart") then
+                    t[#t+1] = {n = o.Name, p = tp}
+                end
+            end
+            ::continue::
         end
+    end
+    return t
+end
+
+-- Filter items by name
+local function FilterItems(name)
+    local all = GetAllItems()
+    local result = {}
+    local lower = string.lower(name)
+    for _, item in ipairs(all) do
+        if string.find(string.lower(item.n), lower) then
+            result[#result+1] = item
+        end
+    end
+    return result
+end
+
+-- Bring single item
+local function BringItem(item)
+    if not item or not item.p or not RP then return false end
+    local pos = RP.Position + Vector3.new(math.random(-3,3), 1.5, math.random(-3,3))
+    local ok = pcall(function()
+        item.p.CFrame = CFrame.new(pos)
+        if item.p:FindFirstChild("Weld") then item.p.Weld:Destroy() end
+        if item.p:FindFirstChild("Motor") then item.p.Motor:Destroy() end
     end)
-    
-    frame.InputChanged:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-            if dragToggle then
-                local delta = input.Position - dragStart
-                frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    return ok
+end
+
+-- BRING ALL
+local function BringAll()
+    local items = GetAllItems()
+    local count = 0
+    for _, item in ipairs(items) do
+        if BringItem(item) then count = count + 1 end
+        task.wait()
+    end
+    return count
+end
+
+-- BRING BY NAME
+local function BringByName(name)
+    local items = FilterItems(name)
+    local count = 0
+    for _, item in ipairs(items) do
+        if BringItem(item) then count = count + 1 end
+        task.wait()
+    end
+    return count
+end
+
+-- GET BONFIRES
+local function GetBonfires()
+    local result = {}
+    for _, o in ipairs(W:GetDescendants()) do
+        if o:IsA("BasePart") or o:IsA("Model") then
+            local n = string.lower(o.Name or "")
+            if string.find(n, "bonfire") or string.find(n, "campfire") or 
+               string.find(n, "fire") or string.find(n, "flame") or string.find(n, "hearth") then
+                local target = o
+                if o:IsA("Model") then
+                    target = o.PrimaryPart or o:FindFirstChild("HumanoidRootPart") or o:FindFirstChildWhichIsA("BasePart")
+                end
+                if target and target:IsA("BasePart") then
+                    result[#result+1] = target
+                end
             end
         end
-    end)
+    end
+    return result
 end
-makeDraggable(MainFrame)
 
--- Боковая панель вкладок
-Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 140, 1, 0)
-Sidebar.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
-Sidebar.BackgroundTransparency = 0.3
-Sidebar.Parent = MainFrame
-
-local SidebarCorner = Instance.new("UICorner")
-SidebarCorner.CornerRadius = UDim.new(0, 12)
-SidebarCorner.Parent = Sidebar
-
-SidebarLayout.Padding = UDim.new(0, 6)
-SidebarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-SidebarLayout.VerticalAlignment = Enum.VerticalAlignment.Top
-SidebarLayout.Parent = Sidebar
-
--- Контейнер для вкладок с контентом
-ContentContainer.Name = "ContentContainer"
-ContentContainer.Size = UDim2.new(1, -150, 1, -20)
-ContentContainer.Position = UDim2.new(0, 145, 0, 10)
-ContentContainer.BackgroundTransparency = 1
-ContentContainer.Parent = MainFrame
-
--- Фабрика UI Элементов
-local tabs = {}
-local activeTab = nil
-
-local function createTab(name)
-    local tabButton = Instance.new("TextButton")
-    local btnCorner = Instance.new("UICorner")
-    
-    tabButton.Name = name .. "Tab"
-    tabButton.Size = UDim2.new(0.9, 0, 0, 46) -- Оптимальная высота под тач (>=44px)
-    tabButton.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-    tabButton.Text = name:upper()
-    tabButton.TextColor3 = Color3.fromRGB(180, 180, 190)
-    tabButton.TextScaled = true
-    tabButton.Font = Enum.Font.GothamBold
-    tabButton.Parent = Sidebar
-    
-    btnCorner.CornerRadius = UDim.new(0, 6)
-    btnCorner.Parent = tabButton
-    
-    local contentFrame = Instance.new("ScrollingFrame")
-    contentFrame.Name = name .. "Content"
-    contentFrame.Size = UDim2.new(1, 0, 1, 0)
-    contentFrame.BackgroundTransparency = 1
-    contentFrame.Visible = false
-    contentFrame.ScrollBarThickness = 4
-    contentFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-    contentFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    contentFrame.Parent = ContentContainer
-    
-    local listLayout = Instance.new("UIListLayout")
-    listLayout.Padding = UDim.new(0, 10)
-    listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    listLayout.Parent = contentFrame
-    
-    tabButton.MouseButton1Click:Connect(function()
-        for _, t in pairs(tabs) do
-            t.Button.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
-            t.Button.TextColor3 = Color3.fromRGB(180, 180, 190)
-            t.Frame.Visible = false
+-- TELEPORT TO BONFIRE
+local function TpBonfire()
+    local list = GetBonfires()
+    if #list == 0 then
+        -- Fallback: search for any "fire"
+        for _, o in ipairs(W:GetDescendants()) do
+            if o:IsA("BasePart") and string.find(string.lower(o.Name or ""), "fire") then
+                list[#list+1] = o
+            end
         end
-        tabButton.BackgroundColor3 = Color3.fromRGB(0, 255, 200) -- Неоновый бирюзовый акцент
-        tabButton.TextColor3 = Color3.fromRGB(15, 15, 20)
-        contentFrame.Visible = true
-        activeTab = name
-    end)
-    
-    tabs[name] = {Button = tabButton, Frame = contentFrame}
-    return contentFrame
+    end
+    if #list > 0 then
+        local target = list[math.random(1, #list)]
+        if target and target:IsA("BasePart") and RP then
+            RP.CFrame = target.CFrame + Vector3.new(0, 2.5, 0)
+            return true
+        end
+    end
+    local spawn = W:FindFirstChild("SpawnLocation")
+    if spawn and RP then RP.CFrame = spawn.CFrame + Vector3.new(0, 2.5, 0) end
+    return false
 end
 
-local function createButton(parent, text, callback)
-    local button = Instance.new("TextButton")
-    local btnCorner = Instance.new("UICorner")
+-- TELEPORT TO PLAYER
+local function TpPlayer(name)
+    local target = P:FindFirstChild(name)
+    if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+        local hrp = target.Character.HumanoidRootPart
+        if RP then RP.CFrame = hrp.CFrame + Vector3.new(0, 2.5, 0) end
+        return true
+    end
+    return false
+end
+
+-- VISUAL FUNCTIONS
+local function RemoveFog()
+    L.FogEnd = 999999
+    L.FogStart = 0
+    L.FogColor = Color3.fromRGB(0,0,0)
+    if L:FindFirstChild("Atmosphere") then L.Atmosphere:Destroy() end
+    L.BloomIntensity = 0
+    if L:FindFirstChild("ColorCorrection") then L.ColorCorrection:Destroy() end
+    C.fog = true
+end
+
+local function NightVision()
+    L.Brightness = 10
+    L.ClockTime = 12
+    L.Ambient = Color3.fromRGB(255,255,255)
+    L.OutdoorAmbient = Color3.fromRGB(255,255,255)
+    L.GlobalShadows = false
+    if W.CurrentCamera then W.CurrentCamera.FieldOfView = 120 end
+    C.nv = true
+end
+
+-- ESP SYSTEM
+local ESP_List = {}
+local function CreateESP(part, text)
+    if not part or not part:IsA("BasePart") then return end
+    local bill = Instance.new("BillboardGui")
+    bill.Size = UDim2.new(0, 80, 0, 30)
+    bill.Adornee = part
+    bill.AlwaysOnTop = true
+    bill.StudsOffset = Vector3.new(0, 3, 0)
+    bill.MaxDistance = 500
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1,0,1,0)
+    label.BackgroundTransparency = 1
+    label.Text = text or "MOB"
+    label.TextColor3 = Color3.fromRGB(255, 50, 50)
+    label.TextStrokeTransparency = 0.3
+    label.TextScaled = true
+    label.Font = Enum.Font.GothamBold
+    label.Parent = bill
+    bill.Parent = G
+    table.insert(ESP_List, bill)
+end
+
+local function ShowNPCs()
+    for _, b in ipairs(ESP_List) do if b and b.Parent then b:Destroy() end end
+    ESP_List = {}
+    local keywords = {"npc","mob","enemy","monster","zombie","skeleton","boss","creature","witch","wolf","bear","giant","spider","snake","rat","bat"}
+    for _, o in ipairs(W:GetDescendants()) do
+        if o:IsA("BasePart") and o.Parent and o.Parent:IsA("Model") then
+            local name = string.lower(o.Parent.Name or "")
+            local match = false
+            for _, kw in ipairs(keywords) do
+                if string.find(name, kw) then match = true; break end
+            end
+            if o.Parent:FindFirstChild("Humanoid") then match = true end
+            if match and o.Parent ~= CH and o.Parent ~= LP.Character then
+                CreateESP(o, string.upper(o.Parent.Name) .. " [MOB]")
+            end
+        end
+    end
+    C.esp = true
+end
+
+-- GOD MODE
+local function ToggleGod()
+    C.god = not C.god
+    if C.god then
+        H.MaxHealth = math.huge
+        H.Health = math.huge
+        H.BreakJointsOnDeath = false
+        H:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        local mt = getrawmetatable(H)
+        if mt and mt.__index then
+            local old = mt.__index
+            mt.__index = function(self, key)
+                if key == "Health" and C.god then return H.MaxHealth end
+                return old(self, key)
+            end
+        end
+    else
+        H.MaxHealth = 100
+        H.Health = 100
+        H:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+    end
+end
+
+-- FLY SYSTEM
+local flyConn, flyBody, flyGyro = nil, nil, nil
+local function ToggleFly()
+    C.fly = not C.fly
+    if C.fly then
+        flyBody = Instance.new("BodyVelocity")
+        flyBody.MaxForce = Vector3.new(1e9, 1e9, 1e9)
+        flyBody.Parent = RP
+        
+        flyGyro = Instance.new("BodyGyro")
+        flyGyro.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
+        flyGyro.CFrame = RP.CFrame
+        flyGyro.Parent = RP
+        
+        H.PlatformStand = true
+        H:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+        H:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+        
+        flyConn = R.RenderStepped:Connect(function()
+            if not C.fly or not RP then return end
+            local dir = Vector3.new(0,0,0)
+            if U:IsKeyDown(Enum.KeyCode.W) then dir = dir + Vector3.new(0,0,-1) end
+            if U:IsKeyDown(Enum.KeyCode.S) then dir = dir + Vector3.new(0,0,1) end
+            if U:IsKeyDown(Enum.KeyCode.A) then dir = dir + Vector3.new(-1,0,0) end
+            if U:IsKeyDown(Enum.KeyCode.D) then dir = dir + Vector3.new(1,0,0) end
+            if U:IsKeyDown(Enum.KeyCode.Space) then dir = dir + Vector3.new(0,1,0) end
+            if U:IsKeyDown(Enum.KeyCode.LeftControl) then dir = dir + Vector3.new(0,-1,0) end
+            
+            if dir.Magnitude > 0 then dir = dir.Unit * C.spd end
+            local cam = W.CurrentCamera
+            if cam then
+                local f = cam.CFrame.LookVector
+                local r = cam.CFrame.RightVector
+                local u = cam.CFrame.UpVector
+                flyBody.Velocity = (f * -dir.Z) + (r * dir.X) + (u * dir.Y)
+                flyGyro.CFrame = cam.CFrame
+            end
+        end)
+    else
+        if flyConn then flyConn:Disconnect() flyConn = nil end
+        if flyBody then flyBody:Destroy() flyBody = nil end
+        if flyGyro then flyGyro:Destroy() flyGyro = nil end
+        H.PlatformStand = false
+        H:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+        H:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+    end
+end
+
+-- NOCLIP
+local noclipConn = nil
+local function ToggleNoclip()
+    C.noclip = not C.noclip
+    if C.noclip then
+        for _, part in ipairs(CH:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+                part.CustomPhysicalProperties = PhysicalProperties.new(0,0,0,0,0)
+            end
+        end
+        noclipConn = R.RenderStepped:Connect(function()
+            if not C.noclip then return end
+            local char = LP.Character
+            if char then
+                for _, part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") then part.CanCollide = false end
+                end
+            end
+        end)
+    else
+        if noclipConn then noclipConn:Disconnect() noclipConn = nil end
+        for _, part in ipairs(CH:GetDescendants()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = true
+                part.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0.3, 0.5, 0.5, 0.5)
+            end
+        end
+    end
+end
+
+-- =============================================
+-- GUI CREATION (TOUCH OPTIMIZED)
+-- =============================================
+
+local SG = Instance.new("ScreenGui")
+SG.Name = "99NightsGUI"
+SG.ResetOnSpawn = false
+SG.Parent = G
+
+local MF = Instance.new("Frame")
+MF.Size = UDim2.new(0, 420, 0, 460)
+MF.Position = UDim2.new(0.5, -210, 0.5, -230)
+MF.BackgroundColor3 = Color3.fromRGB(12, 12, 28)
+MF.BackgroundTransparency = 0.08
+MF.BorderSizePixel = 0
+MF.ClipsDescendants = false
+MF.Parent = SG
+
+-- Title
+local TL = Instance.new("TextLabel")
+TL.Size = UDim2.new(1, 0, 0, 32)
+TL.Position = UDim2.new(0, 0, 0, 0)
+TL.BackgroundColor3 = Color3.fromRGB(35, 30, 55)
+TL.Text = "🔥 99 NIGHTS v3.0"
+TL.TextColor3 = Color3.fromRGB(255, 180, 80)
+TL.TextScaled = true
+TL.Font = Enum.Font.GothamBold
+TL.BorderSizePixel = 0
+TL.Parent = MF
+
+-- Tab Container
+local TC = Instance.new("Frame")
+TC.Size = UDim2.new(1, 0, 0, 36)
+TC.Position = UDim2.new(0, 0, 0, 32)
+TC.BackgroundTransparency = 1
+TC.Parent = MF
+
+local Tabs = {}
+local CurrentTab = nil
+local TabNames = {"BRING", "VISUAL", "PLAYER", "TP"}
+
+for i, name in ipairs(TabNames) do
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.25, -2, 1, -4)
+    btn.Position = UDim2.new((i-1)*0.25, 1, 0, 2)
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(220,220,220)
+    btn.TextScaled = true
+    btn.Font = Enum.Font.Gotham
+    btn.BackgroundColor3 = Color3.fromRGB(40,40,55)
+    btn.BorderSizePixel = 0
+    btn.Parent = TC
     
-    button.Size = UDim2.new(0.95, 0, 0, 48) -- Тач-ориентированный размер
-    button.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
-    button.Text = text
-    button.TextColor3 = Color3.fromRGB(255, 255, 255)
-    button.TextScaled = true
-    button.Font = Enum.Font.GothamBold
-    button.Parent = parent
+    local panel = Instance.new("Frame")
+    panel.Size = UDim2.new(1, -10, 1, -86)
+    panel.Position = UDim2.new(0, 5, 0, 72)
+    panel.BackgroundTransparency = 1
+    panel.Visible = (i == 1)
+    panel.Parent = MF
     
-    btnCorner.CornerRadius = UDim.new(0, 8)
-    btnCorner.Parent = button
+    Tabs[name] = {btn = btn, panel = panel}
     
-    button.MouseButton1Click:Connect(function()
-        local status, err = pcall(callback)
-        if status then
-            showNotification("✅ ГОТОВО", true)
+    btn.MouseButton1Click:Connect(function()
+        if CurrentTab then
+            Tabs[CurrentTab].panel.Visible = false
+            Tabs[CurrentTab].btn.BackgroundColor3 = Color3.fromRGB(40,40,55)
+        end
+        panel.Visible = true
+        btn.BackgroundColor3 = Color3.fromRGB(80,80,120)
+        CurrentTab = name
+    end)
+end
+
+-- Helper: Create Button
+local function CreateBtn(parent, text, y, color, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.92, 0, 0, 40)
+    btn.Position = UDim2.new(0.04, 0, 0, y)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255,255,255)
+    btn.TextScaled = true
+    btn.Font = Enum.Font.GothamMedium
+    btn.BackgroundColor3 = color or Color3.fromRGB(55,55,85)
+    btn.BorderSizePixel = 0
+    btn.Parent = parent
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
+-- Helper: Floating Text
+local function FlashText(parent, text, color, duration)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.5, 0, 0, 28)
+    lbl.Position = UDim2.new(0.25, 0, 0.75, 0)
+    lbl.Text = text
+    lbl.TextColor3 = color or Color3.fromRGB(0,255,0)
+    lbl.BackgroundTransparency = 1
+    lbl.TextScaled = true
+    lbl.Font = Enum.Font.GothamBold
+    lbl.Parent = parent
+    D:AddItem(lbl, duration or 2)
+end
+
+-- =============================================
+-- TAB 1: BRING
+-- =============================================
+local PB = Tabs["BRING"].panel
+
+CreateBtn(PB, "📦 BRING ALL", 10, Color3.fromRGB(200, 80, 80), function()
+    local count = BringAll()
+    FlashText(PB, "✅ " .. count .. " items brought", Color3.fromRGB(0,255,0))
+end)
+
+local InputItem = Instance.new("TextBox")
+InputItem.Size = UDim2.new(0.5, 0, 0, 30)
+InputItem.Position = UDim2.new(0.04, 0, 0, 60)
+InputItem.PlaceholderText = "Item name (e.g., log)"
+InputItem.Text = ""
+InputItem.BackgroundColor3 = Color3.fromRGB(30,30,50)
+InputItem.TextColor3 = Color3.fromRGB(200,200,200)
+InputItem.BorderSizePixel = 0
+InputItem.Parent = PB
+
+CreateBtn(PB, "📦 BRING BY NAME", 100, Color3.fromRGB(200, 120, 80), function()
+    local name = InputItem.Text
+    if name ~= "" then
+        local count = BringByName(name)
+        if count > 0 then
+            FlashText(PB, "✅ " .. count .. " '" .. name .. "' items", Color3.fromRGB(0,255,0))
         else
-            showNotification("❌ ОШИБКА", false)
-            warn("[Delta Error]: " .. tostring(err))
+            FlashText(PB, "❌ No items found", Color3.fromRGB(255,0,0))
         end
-    end)
-    return button
-end
-
-local function createTextBox(parent, placeholder, callback)
-    local textBox = Instance.new("TextBox")
-    local boxCorner = Instance.new("UICorner")
-    
-    textBox.Size = UDim2.new(0.95, 0, 0, 48)
-    textBox.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-    textBox.PlaceholderText = placeholder
-    textBox.Text = ""
-    textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-    textBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-    textBox.TextScaled = true
-    textBox.Font = Enum.Font.Gotham
-    textBox.ClearTextOnFocus = true
-    textBox.Parent = parent
-    
-    boxCorner.CornerRadius = UDim.new(0, 8)
-    boxCorner.Parent = textBox
-    
-    textBox.FocusLost:Connect(function(enterPressed)
-        if enterPressed and textBox.Text ~= "" then
-            local status, err = pcall(function()
-                callback(textBox.Text)
-            end)
-            if status then
-                showNotification("✅ ВЫПОЛНЕНО", true)
-            else
-                showNotification("❌ ОШИБКА ВВОДА", false)
-            end
-        end
-    end)
-    return textBox
-end
-
--- Создание вкладок меню
-local tabBring = createTab("Bring")
-local tabVisual = createTab("Visual")
-local tabPlayer = createTab("Player Config")
-local tabTp = createTab("TP")
-
--- Активация первой вкладки по умолчанию
-tabs["Bring"].Button.BackgroundColor3 = Color3.fromRGB(0, 255, 200)
-tabs["Bring"].Button.TextColor3 = Color3.fromRGB(15, 15, 20)
-tabs["Bring"].Frame.Visible = true
-
--- ====================================================================================
--- ЛОГИКА ФУНКЦИОНАЛА ВКЛАДОК
--- ====================================================================================
-
--- Поиск корневой позиции локального игрока
-local function getHRP()
-    local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-    return char:WaitForChild("HumanoidRootPart")
-end
-
--- ВКЛАДКА "BRING"
-createButton(tabBring, "BRING ALL", function()
-    local hrp = getHRP()
-    local foundAny = false
-    
-    for _, item in ipairs(Workspace:GetDescendants()) do
-        if item:IsA("BasePart") or (item:IsA("Model") and item.PrimaryPart) then
-            local nameLower = string.lower(item.Name)
-            local isResource = false
-            
-            for _, keyword in ipairs(resourceKeywords) do
-                if string.find(nameLower, keyword) then
-                    isResource = true
-                    break
-                end
-            end
-            
-            if isResource then
-                foundAny = true
-                local targetPart = item:IsA("Model") and item.PrimaryPart or item
-                targetPart.CFrame = hrp.CFrame + Vector3.new(0, 3, 0)
-                -- Совместимость с сетевой задержкой физического движка Roblox
-                if typeof(firetouchinterest) == "function" and item:FindFirstChildOfClass("TouchTransmitter") then
-                    firetouchinterest(hrp, targetPart, 0)
-                    task.wait()
-                    firetouchinterest(hrp, targetPart, 1)
-                end
-            end
-        end
-    end
-    
-    if not foundAny then error("Ресурсы не найдены") end
-end)
-
-createTextBox(tabBring, "Bring by Name (e.g. Log)", function(text)
-    local hrp = getHRP()
-    local searchName = string.lower(text)
-    local matchesFound = 0
-    
-    for _, item in ipairs(Workspace:GetDescendants()) do
-        if item:IsA("BasePart") or (item:IsA("Model") and item.PrimaryPart) then
-            if string.find(string.lower(item.Name), searchName) then
-                local targetPart = item:IsA("Model") and item.PrimaryPart or item
-                targetPart.CFrame = hrp.CFrame + Vector3.new(0, 3, 0)
-                matchesFound = matchesFound + 1
-            end
-        end
-    end
-    
-    if matchesFound == 0 then
-        error("Объекты не найдены")
-    end
-end)
-
-
--- ВКЛАДКА "VISUAL"
-createButton(tabVisual, "REMOVE FOG", function()
-    Lighting.FogEnd = 999999
-    Lighting.FogStart = 0
-    
-    local function cleanFogObjects(parent)
-        for _, obj in ipairs(parent:GetDescendants()) do
-            if obj:IsA("Atmosphere") or obj:IsA("ColorCorrectionEffect") then
-                obj:Destroy()
-            end
-        end
-    end
-    
-    cleanFogObjects(Lighting)
-    cleanFogObjects(Workspace)
-    
-    Lighting.DescendantAdded:Connect(function(obj)
-        if obj:IsA("Atmosphere") or obj:IsA("ColorCorrectionEffect") then
-            task.defer(function() obj:Destroy() end)
-        end
-    end)
-end)
-
-createButton(tabVisual, "NIGHT VISION", function()
-    Lighting.Brightness = 10
-    Lighting.ClockTime = 12
-    Lighting.Ambient = Color3.new(1, 1, 1)
-    Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
-    Lighting.GlobalShadows = false
-    
-    Lighting.Changed:Connect(function(prop)
-        if prop == "ClockTime" or prop == "Brightness" or prop == "GlobalShadows" then
-            Lighting.Brightness = 10
-            Lighting.ClockTime = 12
-            Lighting.GlobalShadows = false
-        end
-    end)
-end)
-
-createButton(tabVisual, "VISUAL DISPLAY ALL NPC/MOB (ESP)", function()
-    getgenv().EspMode = not getgenv().EspMode
-    
-    if not getgenv().EspMode then
-        for _, obj in ipairs(Workspace:GetDescendants()) do
-            if obj.Name == "MobESP_Gui" then obj:Destroy() end
-        end
-        return
-    end
-    
-    local function createESP(instance)
-        local nameLower = string.lower(instance.Name)
-        local isMob = false
-        
-        for _, keyword in ipairs(mobKeywords) do
-            if string.find(nameLower, keyword) then
-                isMob = true
-                break
-            end
-        end
-        
-        if isMob and not instance:FindFirstChild("MobESP_Gui") then
-            local adornee = instance:IsA("Model") and (instance.PrimaryPart or instance:FindFirstChildWhichIsA("BasePart")) or instance
-            if not adornee then return end
-            
-            local bbGui = Instance.new("BillboardGui")
-            bbGui.Name = "MobESP_Gui"
-            bbGui.Size = UDim2.new(0, 120, 0, 35)
-            bbGui.AlwaysOnTop = true
-            bbGui.MaxDistance = 500
-            bbGui.Adornee = adornee
-            
-            local label = Instance.new("TextLabel")
-            label.Size = UDim2.new(1, 0, 1, 0)
-            label.BackgroundTransparency = 1
-            label.TextColor3 = Color3.fromRGB(255, 50, 50) -- Красный маркер
-            label.TextScaled = true
-            label.Font = Enum.Font.GothamBold
-            label.Text = instance.Name
-            label.Parent = bbGui
-            
-            bbGui.Parent = instance
-        end
-    end
-    
-    for _, v in ipairs(Workspace:GetDescendants()) do
-        createESP(v)
-    end
-    
-    Workspace.DescendantAdded:Connect(function(descendant)
-        if getgenv().EspMode then
-            task.wait(0.5)
-            createESP(descendant)
-        end
-    end)
-end)
-
-
--- ВКЛАДКА "PLAYER CONFIG"
-createButton(tabPlayer, "GOD MODE (METATABLE HOOK)", function()
-    getgenv().GodMode = true
-    
-    local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-    local hum = char:WaitForChild("Humanoid")
-    
-    hum.MaxHealth = math.huge
-    hum.Health = math.huge
-    hum.BreakJointsOnDeath = false
-    hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-    
-    -- Перехват обновлений через Metatable уровня ядра исполнителя Delta
-    local mt = getrawmetatable(game)
-    local oldIndex = mt.__index
-    local oldNewIndex = mt.__newindex
-    
-    if typeof(setreadonly) == "function" then setreadonly(mt, false) end
-    if typeof(make_writeable) == "function" then make_writeable(mt) end
-    
-    mt.__index = newcclosure(function(self, property)
-        if getgenv().GodMode and self:IsA("Humanoid") and (property == "Health" or property == "MaxHealth") then
-            return 999999
-        end
-        return oldIndex(self, property)
-    end)
-    
-    mt.__newindex = newcclosure(function(self, property, value)
-        if getgenv().GodMode and self:IsA("Humanoid") and property == "Health" then
-            return
-        end
-        return oldNewIndex(self, property, value)
-    end)
-    
-    if typeof(setreadonly) == "function" then setreadonly(mt, true) end
-end)
-
-createButton(tabPlayer, "TOGGLE FLY (WASD / JOYSTICK)", function()
-    getgenv().FlyMode = not getgenv().FlyMode
-    local hrp = getHRP()
-    local char = LocalPlayer.Character
-    local hum = char:WaitForChild("Humanoid")
-    
-    if not getgenv().FlyMode then
-        for _, obj in ipairs(hrp:GetChildren()) do
-            if obj.Name == "DeltaFlyVelocity" or obj.Name == "DeltaFlyGyro" then
-                obj:Destroy()
-            end
-        end
-        hum.PlatformStand = false
-        return
-    end
-    
-    local bg = Instance.new("BodyGyro")
-    local bv = Instance.new("BodyVelocity")
-    
-    bg.Name = "DeltaFlyGyro"
-    bg.maxTorque = Vector3.new(9e9, 9e9, 9e9)
-    bg.cframe = hrp.CFrame
-    bg.Parent = hrp
-    
-    bv.Name = "DeltaFlyVelocity"
-    bv.maxForce = Vector3.new(9e9, 9e9, 9e9)
-    bv.velocity = Vector3.new(0, 0.1, 0)
-    bv.Parent = hrp
-    
-    hum.PlatformStand = true
-    
-    task.spawn(function()
-        local camera = Workspace.CurrentCamera
-        while getgenv().FlyMode and char and char.Parent do
-            local moveDir = hum.MoveDirection
-            local flySpeed = 50
-            
-            local velocityX = moveDir.X * flySpeed
-            local velocityZ = moveDir.Z * flySpeed
-            local velocityY = 0
-            
-            -- Чтение тач-прыжков для вертикального взлета на телефонах
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) or hum.Jump then
-                velocityY = flySpeed
-            end
-            
-            -- Вычисление вектора направления относительно камеры
-            local lookVector = camera.CFrame.LookVector
-            if moveDir.Magnitude > 0 then
-                bv.velocity = Vector3.new(velocityX, velocityY, velocityZ) + (lookVector * (moveDir.Z * -flySpeed / 2))
-            else
-                bv.velocity = Vector3.new(0, velocityY, 0)
-            end
-            
-            bg.cframe = camera.CFrame
-            task.wait()
-        end
-    end)
-end)
-
-createButton(tabPlayer, "TOGGLE NOCLIP", function()
-    getgenv().NoclipMode = not getgenv().NoclipMode
-    
-    RunService.Stepped:Connect(function()
-        if getgenv().NoclipMode and LocalPlayer.Character then
-            for _, part in ipairs(LocalPlayer.Character:GetChildren()) do
-                if part:IsA("BasePart") then
-                    part.CanCollide = false
-                    -- Обнуление физических свойств трения во избежание застревания
-                    part.CustomPhysicalProperties = PhysicalProperties.new(0, 0, 0, 0, 0)
-                end
-            end
-        end
-    end)
-end)
-
-
--- ВКЛАДКА "TP"
-createButton(tabTp, "TP TO BONFIRE", function()
-    local hrp = getHRP()
-    local targetFire = nil
-    
-    for _, obj in ipairs(Workspace:GetDescendants()) do
-        if obj:IsA("BasePart") or (obj:IsA("Model") and obj.PrimaryPart) then
-            local nameLower = string.lower(obj.Name)
-            for _, kw in ipairs(bonfireKeywords) do
-                if string.find(nameLower, kw) then
-                    targetFire = obj:IsA("Model") and obj.PrimaryPart or obj
-                    break
-                end
-            end
-        end
-        if targetFire then break end
-    end
-    
-    if targetFire then
-        hrp.CFrame = targetFire.CFrame + Vector3.new(0, 3, 0)
+        InputItem.Text = ""
     else
-        error("Костер/Зона отдыха не найдена")
+        FlashText(PB, "⚠️ Enter item name", Color3.fromRGB(255,200,0))
     end
 end)
 
-createTextBox(tabTp, "TP Me To (Player Name)", function(text)
-    local hrp = getHRP()
-    local targetName = string.lower(text)
-    local targetPlayer = nil
-    
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LocalPlayer and (string.find(string.lower(p.Name), targetName) or string.find(string.lower(p.DisplayName), targetName)) then
-            targetPlayer = p
-            break
-        end
-    end
-    
-    if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
-        hrp.CFrame = targetPlayer.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+CreateBtn(PB, "🪵 BRING LOG (example)", 150, Color3.fromRGB(160, 120, 60), function()
+    local count = BringByName("log")
+    FlashText(PB, "✅ " .. count .. " logs brought", Color3.fromRGB(255, 200, 100))
+end)
+
+-- =============================================
+-- TAB 2: VISUAL
+-- =============================================
+local VB = Tabs["VISUAL"].panel
+
+CreateBtn(VB, "🌫️ REMOVE FOG", 10, Color3.fromRGB(80, 200, 120), function()
+    RemoveFog()
+    FlashText(VB, "🌫️ Fog removed", Color3.fromRGB(200,255,200))
+end)
+
+CreateBtn(VB, "🌙 NIGHT VISION", 60, Color3.fromRGB(200, 200, 80), function()
+    NightVision()
+    FlashText(VB, "🌙 NV ON", Color3.fromRGB(255,255,200))
+end)
+
+CreateBtn(VB, "👁️ SHOW NPC/MOB", 110, Color3.fromRGB(200, 100, 200), function()
+    ShowNPCs()
+    FlashText(VB, "👁️ ESP active", Color3.fromRGB(200,150,255))
+end)
+
+-- =============================================
+-- TAB 3: PLAYER CONFIG
+-- =============================================
+local PLB = Tabs["PLAYER"].panel
+
+CreateBtn(PLB, "🛡️ GOD MODE (TOGGLE)", 10, Color3.fromRGB(80, 120, 255), function()
+    ToggleGod()
+    FlashText(PLB, C.god and "🛡️ GOD ON" or "🛡️ GOD OFF", 
+              C.god and Color3.fromRGB(0,255,0) or Color3.fromRGB(255,100,100))
+end)
+
+CreateBtn(PLB, "✈️ FLY (TOGGLE)", 60, Color3.fromRGB(80, 200, 255), function()
+    ToggleFly()
+    FlashText(PLB, C.fly and "✈️ FLY ON" or "✈️ FLY OFF", 
+              C.fly and Color3.fromRGB(0,255,255) or Color3.fromRGB(255,100,100))
+end)
+
+CreateBtn(PLB, "🌀 NOCLIP (TOGGLE)", 110, Color3.fromRGB(200, 100, 255), function()
+    ToggleNoclip()
+    FlashText(PLB, C.noclip and "🌀 NOCLIP ON" or "🌀 NOCLIP OFF", 
+              C.noclip and Color3.fromRGB(200,0,255) or Color3.fromRGB(255,100,100))
+end)
+
+-- =============================================
+-- TAB 4: TP
+-- =============================================
+local TPB = Tabs["TP"].panel
+
+CreateBtn(TPB, "🔥 TP TO BONFIRE", 10, Color3.fromRGB(255, 120, 50), function()
+    local ok = TpBonfire()
+    FlashText(TPB, ok and "🔥 TP OK" or "⚠️ No fire found", 
+              ok and Color3.fromRGB(255,150,0) or Color3.fromRGB(255,0,0))
+end)
+
+local InputPlayer = Instance.new("TextBox")
+InputPlayer.Size = UDim2.new(0.5, 0, 0, 30)
+InputPlayer.Position = UDim2.new(0.04, 0, 0, 60)
+InputPlayer.PlaceholderText = "Player name"
+InputPlayer.Text = ""
+InputPlayer.BackgroundColor3 = Color3.fromRGB(30,30,50)
+InputPlayer.TextColor3 = Color3.fromRGB(200,200,200)
+InputPlayer.BorderSizePixel = 0
+InputPlayer.Parent = TPB
+
+CreateBtn(TPB, "📍 TP TO PLAYER", 100, Color3.fromRGB(100, 200, 255), function()
+    local name = InputPlayer.Text
+    if name ~= "" then
+        local ok = TpPlayer(name)
+        FlashText(TPB, ok and "✅ TP to " .. name or "❌ Player not found", 
+                  ok and Color3.fromRGB(0,255,0) or Color3.fromRGB(255,0,0))
+        InputPlayer.Text = ""
     else
-        error("Игрок не найден или мертв")
+        FlashText(TPB, "⚠️ Enter name", Color3.fromRGB(255,200,0))
     end
 end)
 
--- Инициализация стартового тоста при успешной сборке интерфейса
-showNotification("Delta Loader Active", true)
+-- =============================================
+-- ACTIVATE FIRST TAB
+-- =============================================
+CurrentTab = "BRING"
+Tabs["BRING"].btn.BackgroundColor3 = Color3.fromRGB(80,80,120)
 
--- ====================================================================================
--- ИНСТРУКЦИЯ ПО НАСТРОЙКЕ И ЗАПУСКУ:
--- 1. СКОПИРУЙТЕ ВЕСЬ ТЕКСТ ДАННОГО СКРИПТА С ПОМОЩЬЮ КНОПКИ СКОПИРОВАТЬ.
--- 2. СКОПИРОВАННЫЙ КОД ВСТАВЬТЕ В РЕДАКТОР СЛУЖЕБНОГО ОКНА ДЕЛЬТА ЭКЗЕКУТОРА (ANDROID).
--- 3. НАЖМИТЕ КНОПКУ "EXECUTE" ДЛЯ ВНЕДРЕНИЯ И ИНИЦИАЛИЗАЦИИ ИНТЕРФЕЙСА ХАКА В СЕССИЮ.
--- 4. ИНТЕРФЕЙС ПОДДЕРЖИВАЕТ ДРАГ-ОПЕРАЦИИ ДЛЯ СЕНСОРНОГО УПРАВЛЕНИЯ ПРИ ТАЧЕ ЗА ГЛАВНОЕ ОКНО.
--- ====================================================================================
+-- =============================================
+-- DRAG FUNCTIONALITY (TOUCH SUPPORT)
+-- =============================================
+local drag, dragStart, startPos = false, nil, nil
+MF.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        drag = true
+        dragStart = input.Position
+        startPos = MF.Position
+    end
+end)
+MF.InputChanged:Connect(function(input)
+    if drag and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+        local delta = input.Position - dragStart
+        MF.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+MF.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        drag = false
+    end
+end)
+
+-- =============================================
+-- KEEPALIVE
+-- =============================================
+R.Heartbeat:Connect(function()
+    if not SG.Parent then SG.Parent = G end
+end)
+
+print("[99NIGHTS] Script loaded successfully!")
+print("[99NIGHTS] Drag the title bar to move the GUI.")
+print("[99NIGHTS] All 9 functions ready.")
